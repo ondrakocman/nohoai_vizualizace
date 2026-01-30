@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NOHO Wind Park Visualizations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #cedc00;
+            --dark: #036;
+            --light: #efeae2;
+            --transition-duration: 1.2s;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: #0a0a0a;
+            color: var(--light);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Main container */
+        .app-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        /* Visualization wrapper - maintains 16:9 */
+        .visualization-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: calc(100vh * 16 / 9);
+            max-height: calc(100vw * 9 / 16);
+            overflow: hidden;
+        }
+
+        /* Image layers */
+        .image-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            transition: opacity var(--transition-duration) cubic-bezier(0.4, 0, 0.2, 1);
+            will-change: opacity;
+        }
+
+        .image-layer img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .image-layer.active {
+            opacity: 1;
+        }
+
+        .image-layer.transitioning-out {
+            opacity: 0;
+        }
+
+        /* Comparison mode */
+        .comparison-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+
+        .comparison-container.active {
+            display: block;
+        }
+
+        .comparison-base {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .comparison-base img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .comparison-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            -webkit-mask-image: linear-gradient(to right, 
+                black 0%, 
+                black 44%, 
+                transparent 56%, 
+                transparent 100%);
+            mask-image: linear-gradient(to right, 
+                black 0%, 
+                black 44%, 
+                transparent 56%, 
+                transparent 100%);
+        }
+
+        .comparison-overlay img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .comparison-slider {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 2px;
+            height: 100%;
+            background: rgba(255,255,255,0.3);
+            cursor: ew-resize;
+            transform: translateX(-50%);
+            z-index: 10;
+        }
+
+        .comparison-slider::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 56px;
+            height: 56px;
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255,255,255,0.4);
+            border-radius: 50%;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        .comparison-slider::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z'/%3E%3Cpath d='M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z' transform='rotate(180 12 12)'/%3E%3C/svg%3E") center/contain no-repeat;
+            opacity: 0.9;
+        }
+
+        /* UI Controls */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Logo */
+        .logo-container {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            pointer-events: auto;
+        }
+
+        .logo {
+            width: 120px;
+            height: auto;
+            opacity: 0.9;
+            filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3));
+        }
+
+        .ai-badge {
+            font-size: 28px;
+            font-weight: 600;
+            background: linear-gradient(135deg, #249e6b 0%, #cedc00 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3));
+            letter-spacing: 1px;
+        }
+
+        /* Top controls row */
+        .top-controls {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            pointer-events: auto;
+        }
+
+        /* Project selector */
+        .project-selector {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .project-label {
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: rgba(239,234,226,0.6);
+        }
+
+        .project-dropdown {
+            padding: 10px 36px 10px 16px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 6px;
+            color: var(--light);
+            font-family: 'Outfit', sans-serif;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23efeae2'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            background-size: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .project-dropdown:hover {
+            background-color: rgba(255,255,255,0.1);
+        }
+
+        .project-dropdown:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .project-dropdown option {
+            background: #1a1a1a;
+            color: var(--light);
+        }
+
+        /* Mode toggle */
+        .mode-toggle {
+            display: flex;
+            gap: 8px;
+        }
+
+        .mode-btn {
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: var(--light);
+            font-family: 'Outfit', sans-serif;
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 6px;
+        }
+
+        .mode-btn:hover {
+            background: rgba(255,255,255,0.15);
+        }
+
+        .mode-btn.active {
+            background: var(--accent);
+            color: var(--dark);
+            border-color: var(--accent);
+        }
+
+        /* Environment selector */
+        .env-selector {
+            position: absolute;
+            bottom: 32px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 6px;
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(20px);
+            border-radius: 50px;
+            border: 1px solid rgba(255,255,255,0.08);
+            pointer-events: auto;
+        }
+
+        .env-btn {
+            padding: 10px 18px;
+            background: transparent;
+            border: none;
+            color: rgba(239,234,226,0.7);
+            font-family: 'Outfit', sans-serif;
+            font-size: 13px;
+            font-weight: 400;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 25px;
+            white-space: nowrap;
+        }
+
+        .env-btn:hover {
+            color: var(--light);
+            background: rgba(255,255,255,0.1);
+        }
+
+        .env-btn.active {
+            background: var(--accent);
+            color: var(--dark);
+            font-weight: 500;
+        }
+
+        /* Comparison mode selectors */
+        .comparison-selectors {
+            position: absolute;
+            bottom: 32px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            gap: 40px;
+            pointer-events: auto;
+        }
+
+        .comparison-selectors.active {
+            display: flex;
+        }
+
+        .comparison-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .comparison-label {
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: rgba(239,234,226,0.5);
+        }
+
+        .comparison-dropdown {
+            padding: 12px 24px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            color: var(--light);
+            font-family: 'Outfit', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            min-width: 160px;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23efeae2'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 20px;
+            padding-right: 40px;
+        }
+
+        .comparison-dropdown:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .comparison-dropdown option {
+            background: #1a1a1a;
+            color: var(--light);
+        }
+
+        /* Current environment indicator */
+        .current-env {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            font-weight: 300;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: rgba(239,234,226,0.4);
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        /* Transition overlay effect */
+        .transition-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.2) 100%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.6s ease;
+        }
+
+        .transitioning .transition-overlay {
+            opacity: 1;
+        }
+
+        /* Keyboard hint */
+        .keyboard-hint {
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            font-size: 11px;
+            color: rgba(239,234,226,0.3);
+            pointer-events: none;
+        }
+
+        .keyboard-hint kbd {
+            display: inline-block;
+            padding: 3px 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            margin: 0 2px;
+            font-family: inherit;
+        }
+
+        /* Hide elements based on mode */
+        .gallery-mode .comparison-container,
+        .gallery-mode .comparison-selectors {
+            display: none !important;
+        }
+
+        .compare-mode .image-layer,
+        .compare-mode .env-selector,
+        .compare-mode .current-env {
+            display: none !important;
+        }
+
+        .compare-mode .comparison-container {
+            display: block !important;
+        }
+
+        .compare-mode .comparison-selectors {
+            display: flex !important;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .env-selector {
+                padding: 10px 12px;
+                gap: 4px;
+                flex-wrap: wrap;
+                justify-content: center;
+                max-width: 90vw;
+            }
+
+            .env-btn {
+                padding: 8px 14px;
+                font-size: 12px;
+            }
+
+            .logo {
+                width: 80px;
+            }
+
+            .ai-badge {
+                font-size: 20px;
+            }
+
+            .logo-container {
+                gap: 8px;
+            }
+
+            .top-controls {
+                top: 16px;
+                right: 16px;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 10px;
+            }
+
+            .mode-btn {
+                padding: 8px 14px;
+                font-size: 12px;
+            }
+
+            .project-dropdown {
+                padding: 8px 30px 8px 12px;
+                font-size: 12px;
+            }
+
+            .project-label {
+                display: none;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .keyboard-hint {
+                display: none;
+            }
+
+            .comparison-selectors {
+                flex-direction: column;
+                gap: 20px;
+                width: 90%;
+            }
+
+            .comparison-dropdown {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container gallery-mode" id="app">
+        <div class="visualization-wrapper" id="visWrapper">
+            <!-- Image layers for gallery mode (dynamically populated) -->
+            <div id="imageLayers"></div>
+
+            <!-- Comparison mode container -->
+            <div class="comparison-container" id="comparisonContainer">
+                <div class="comparison-base">
+                    <img id="comparisonRight" src="" alt="Right comparison">
+                </div>
+                <div class="comparison-overlay" id="comparisonOverlay">
+                    <img id="comparisonLeft" src="" alt="Left comparison">
+                </div>
+                <div class="comparison-slider" id="comparisonSlider"></div>
+            </div>
+
+            <div class="transition-overlay"></div>
+        </div>
+
+        <!-- UI Layer -->
+        <div class="ui-layer">
+            <!-- Logo -->
+            <div class="logo-container">
+                <img class="logo" src="noho-logo.svg" alt="NOHO Logo">
+                <span class="ai-badge">AI</span>
+            </div>
+
+            <!-- Top Controls: Project Selector + Mode Toggle -->
+            <div class="top-controls">
+                <div class="project-selector">
+                    <span class="project-label">Project</span>
+                    <select class="project-dropdown" id="projectSelect">
+                        <option value="vojtechov">Vojtěchov</option>
+                        <option value="bystra">Bystrá</option>
+                    </select>
+                </div>
+                <div class="mode-toggle">
+                    <button class="mode-btn active" data-mode="gallery">Gallery</button>
+                    <button class="mode-btn" data-mode="compare">Compare</button>
+                </div>
+            </div>
+
+            <!-- Environment Selector (Gallery Mode) -->
+            <div class="env-selector" id="envSelector"></div>
+
+            <!-- Current Environment Label -->
+            <div class="current-env" id="currentEnvLabel"></div>
+
+            <!-- Comparison Mode Selectors -->
+            <div class="comparison-selectors" id="comparisonSelectors">
+                <div class="comparison-group">
+                    <span class="comparison-label">Left Side</span>
+                    <select class="comparison-dropdown" id="leftSelect"></select>
+                </div>
+                <div class="comparison-group">
+                    <span class="comparison-label">Right Side</span>
+                    <select class="comparison-dropdown" id="rightSelect"></select>
+                </div>
+            </div>
+
+            <!-- Keyboard Hint -->
+            <div class="keyboard-hint">
+                <kbd>←</kbd> <kbd>→</kbd> Navigate &nbsp;|&nbsp; <kbd>C</kbd> Compare mode
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Project configurations
+        const projects = {
+            vojtechov: {
+                name: 'Vojtěchov',
+                folder: 'Vojtěchov',
+                environments: [
+                    { id: 'summer', name: 'Summer', file: 'Summer.jpg' },
+                    { id: 'fall', name: 'Fall', file: 'Fall.jpg' },
+                    { id: 'mist', name: 'Mist', file: 'Mist.jpg' },
+                    { id: 'winter', name: 'Winter', file: 'Winter.jpg' },
+                    { id: 'night', name: 'Night', file: 'Night.jpg' },
+                    { id: 'original', name: 'Original', file: 'Original.png' }
+                ]
+            },
+            bystra: {
+                name: 'Bystrá',
+                folder: 'Bystrá',
+                environments: [
+                    { id: 'summer', name: 'Summer', file: 'Summer.jpg' },
+                    { id: 'fall', name: 'Fall', file: 'Fall.jpg' },
+                    { id: 'misty-morning', name: 'Misty Morning', file: 'Misty morning.jpg' },
+                    { id: 'mist-evening', name: 'Mist Evening', file: 'mist evening.jpg' },
+                    { id: 'mist-inversion', name: 'Mist Inversion', file: 'Mist 3 inversion.jpg' },
+                    { id: 'golden-hour', name: 'Golden Hour', file: 'Golden hour.jpg' },
+                    { id: 'winter', name: 'Winter', file: 'Snow Winter.jpg' },
+                    { id: 'night', name: 'Night', file: 'Night.jpg' },
+                    { id: 'original', name: 'Original', file: 'Original Windpro.png' }
+                ]
+            }
+        };
+
+        let currentProject = 'vojtechov';
+        let currentEnvIndex = 0;
+        let isTransitioning = false;
+        let currentMode = 'gallery';
+
+        // DOM Elements
+        const app = document.getElementById('app');
+        const visWrapper = document.getElementById('visWrapper');
+        const imageLayersContainer = document.getElementById('imageLayers');
+        const envSelector = document.getElementById('envSelector');
+        const modeButtons = document.querySelectorAll('.mode-btn');
+        const currentEnvLabel = document.getElementById('currentEnvLabel');
+        const comparisonContainer = document.getElementById('comparisonContainer');
+        const comparisonSlider = document.getElementById('comparisonSlider');
+        const comparisonOverlay = document.getElementById('comparisonOverlay');
+        const comparisonLeft = document.getElementById('comparisonLeft');
+        const comparisonRight = document.getElementById('comparisonRight');
+        const leftSelect = document.getElementById('leftSelect');
+        const rightSelect = document.getElementById('rightSelect');
+        const projectSelect = document.getElementById('projectSelect');
+
+        // Get current project data
+        function getCurrentProject() {
+            return projects[currentProject];
+        }
+
+        // Get file path for an environment
+        function getFilePath(env) {
+            return `${getCurrentProject().folder}/${env.file}`;
+        }
+
+        // Build image layers for gallery mode
+        function buildImageLayers() {
+            const project = getCurrentProject();
+            imageLayersContainer.innerHTML = '';
+            
+            project.environments.forEach((env, index) => {
+                const layer = document.createElement('div');
+                layer.className = `image-layer${index === 0 ? ' active' : ''}`;
+                layer.dataset.env = env.id;
+                layer.innerHTML = `<img src="${getFilePath(env)}" alt="${env.name}">`;
+                imageLayersContainer.appendChild(layer);
+            });
+        }
+
+        // Build environment buttons
+        function buildEnvButtons() {
+            const project = getCurrentProject();
+            envSelector.innerHTML = '';
+            
+            project.environments.forEach((env, index) => {
+                const btn = document.createElement('button');
+                btn.className = `env-btn${index === 0 ? ' active' : ''}`;
+                btn.dataset.env = env.id;
+                btn.textContent = env.name;
+                btn.addEventListener('click', () => switchEnvironment(env.id));
+                envSelector.appendChild(btn);
+            });
+        }
+
+        // Build comparison dropdowns
+        function buildComparisonDropdowns() {
+            const project = getCurrentProject();
+            
+            leftSelect.innerHTML = '';
+            rightSelect.innerHTML = '';
+            
+            project.environments.forEach((env, index) => {
+                const leftOption = document.createElement('option');
+                leftOption.value = getFilePath(env);
+                leftOption.textContent = env.name;
+                if (index === 0) leftOption.selected = true;
+                leftSelect.appendChild(leftOption);
+                
+                const rightOption = document.createElement('option');
+                rightOption.value = getFilePath(env);
+                rightOption.textContent = env.name;
+                // Select a different default for right side (winter if available, or second option)
+                const winterIndex = project.environments.findIndex(e => e.id === 'winter');
+                if (winterIndex !== -1 && index === winterIndex) {
+                    rightOption.selected = true;
+                } else if (winterIndex === -1 && index === 1) {
+                    rightOption.selected = true;
+                }
+                rightSelect.appendChild(rightOption);
+            });
+        }
+
+        // Initialize project
+        function initProject() {
+            currentEnvIndex = 0;
+            buildImageLayers();
+            buildEnvButtons();
+            buildComparisonDropdowns();
+            
+            const project = getCurrentProject();
+            currentEnvLabel.textContent = project.environments[0].name;
+            
+            // Update comparison images
+            updateComparison();
+            
+            // Preload images
+            preloadImages();
+        }
+
+        // Project selector change
+        projectSelect.addEventListener('change', () => {
+            currentProject = projectSelect.value;
+            initProject();
+        });
+
+        // Gallery Mode: Switch environment
+        function switchEnvironment(envId, skipTransition = false) {
+            if (isTransitioning) return;
+
+            const project = getCurrentProject();
+            const envIndex = project.environments.findIndex(e => e.id === envId);
+            if (envIndex === -1 || envIndex === currentEnvIndex) return;
+
+            isTransitioning = true;
+            visWrapper.classList.add('transitioning');
+
+            // Update buttons
+            document.querySelectorAll('.env-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`.env-btn[data-env="${envId}"]`).classList.add('active');
+
+            // Update label
+            currentEnvLabel.textContent = project.environments[envIndex].name;
+
+            // Get current and next layers
+            const currentLayer = document.querySelector(`.image-layer[data-env="${project.environments[currentEnvIndex].id}"]`);
+            const nextLayer = document.querySelector(`.image-layer[data-env="${envId}"]`);
+
+            // Crossfade transition
+            if (skipTransition) {
+                currentLayer.classList.remove('active');
+                nextLayer.classList.add('active');
+                isTransitioning = false;
+                visWrapper.classList.remove('transitioning');
+            } else {
+                nextLayer.classList.add('active');
+                
+                setTimeout(() => {
+                    currentLayer.classList.remove('active');
+                }, 50);
+
+                setTimeout(() => {
+                    isTransitioning = false;
+                    visWrapper.classList.remove('transitioning');
+                }, 1200);
+            }
+
+            currentEnvIndex = envIndex;
+        }
+
+        // Mode switching
+        modeButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mode = btn.dataset.mode;
+                if (mode === currentMode) return;
+
+                currentMode = mode;
+                modeButtons.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                app.classList.remove('gallery-mode', 'compare-mode');
+                app.classList.add(`${mode}-mode`);
+
+                if (mode === 'compare') {
+                    updateComparison();
+                    setSliderPosition(50);
+                }
+            });
+        });
+
+        // Comparison mode: Update images
+        function updateComparison() {
+            comparisonLeft.src = leftSelect.value;
+            comparisonRight.src = rightSelect.value;
+        }
+
+        leftSelect.addEventListener('change', updateComparison);
+        rightSelect.addEventListener('change', updateComparison);
+
+        // Comparison Slider
+        let isDragging = false;
+
+        function setSliderPosition(percent) {
+            percent = Math.max(0, Math.min(100, percent));
+            const blendWidth = 6;
+            comparisonSlider.style.left = `${percent}%`;
+            
+            const leftStop = Math.max(0, percent - blendWidth);
+            const rightStop = Math.min(100, percent + blendWidth);
+            
+            const gradient = `linear-gradient(to right, 
+                black 0%, 
+                black ${leftStop}%, 
+                transparent ${rightStop}%, 
+                transparent 100%)`;
+            comparisonOverlay.style.webkitMaskImage = gradient;
+            comparisonOverlay.style.maskImage = gradient;
+        }
+
+        function handleSliderMove(clientX) {
+            const rect = comparisonContainer.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const percent = (x / rect.width) * 100;
+            setSliderPosition(percent);
+        }
+
+        comparisonSlider.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            e.preventDefault();
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                handleSliderMove(e.clientX);
+            }
+        });
+
+        document.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // Touch support
+        comparisonSlider.addEventListener('touchstart', (e) => {
+            isDragging = true;
+            e.preventDefault();
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (isDragging && e.touches.length > 0) {
+                handleSliderMove(e.touches[0].clientX);
+            }
+        });
+
+        document.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            const project = getCurrentProject();
+            
+            if (currentMode === 'gallery') {
+                if (e.key === 'ArrowRight') {
+                    const nextIndex = (currentEnvIndex + 1) % project.environments.length;
+                    switchEnvironment(project.environments[nextIndex].id);
+                } else if (e.key === 'ArrowLeft') {
+                    const prevIndex = (currentEnvIndex - 1 + project.environments.length) % project.environments.length;
+                    switchEnvironment(project.environments[prevIndex].id);
+                }
+            }
+
+            if (e.key.toLowerCase() === 'c') {
+                const newMode = currentMode === 'gallery' ? 'compare' : 'gallery';
+                document.querySelector(`.mode-btn[data-mode="${newMode}"]`).click();
+            }
+        });
+
+        // Preload all images for current project
+        function preloadImages() {
+            const project = getCurrentProject();
+            project.environments.forEach(env => {
+                const img = new Image();
+                img.src = getFilePath(env);
+            });
+        }
+
+        // Initialize
+        initProject();
+        setSliderPosition(50);
+    </script>
+</body>
+</html>
